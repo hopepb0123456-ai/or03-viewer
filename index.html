@@ -39,6 +39,19 @@
 #list .row button{line-height:1.45}
 #list .sel{border-radius:4px}
 #list details[data-family] summary{color:#27485e}
+#list details{margin:2px 0}
+#list summary{display:flex;align-items:center;gap:5px;padding:5px 6px;border-radius:6px;font-size:13px;list-style:none}
+#list summary::-webkit-details-marker{display:none}
+#list summary:before{content:"▸";font-size:10px;color:#647888;transition:transform .12s;flex:none;width:10px;text-align:center}
+#list details[open]>summary:before{transform:rotate(90deg)}
+#list summary input[type=checkbox]{margin:0;flex:none}
+#list summary small{margin-left:auto;font-weight:normal;font-size:11px;font-variant-numeric:tabular-nums;color:#647888}
+#list .tree-floor>summary{background:var(--wash,#edf3f7);color:var(--ink,#193347);border-left:3px solid var(--ink,#4b6b82);font-weight:700}
+#list .tree-floor>summary input{accent-color:var(--ink,#107b82)}
+#list .tree-body{margin:2px 0 4px 10px;padding-left:6px;border-left:1px solid #d7e0e6}
+#list .tree-cat>summary{background:#f5f8fa;color:#27485e;font-weight:600;font-size:12px;padding:4px 6px}
+#list .tree-sub>summary{font-weight:600;font-size:12px;padding:3px 5px;color:#355366}
+#list .tree-sub>summary:hover,#list .tree-cat>summary:hover{background:#eaf2f7}
 @media(max-width:885px){#info.beam{gap:7px;grid-template-columns:116px minmax(0,1fr);padding:8px}#info .beamOps{display:flex;flex-wrap:wrap;grid-column:1/-1;justify-content:center}#info .beamOps button{padding:4px 6px}#info .beamText b,#info .dim{font-size:13px}#info .beamText em{font-size:11px}}
 @media(max-width:455px){#info.beam{grid-template-columns:100px minmax(0,1fr);bottom:36px}#info .beamOps{gap:3px}#info .beamOps button{font-size:11px;padding:4px}footer{bottom:4px;font-size:9px}}
 @media(max-height:550px){#info{max-height:43%;overflow:auto;bottom:8px}footer{display:none}}
@@ -1345,7 +1358,10 @@ function choose(p,add=false,fromCanvas=false){
  if(p){if(selection.has(p))selection.delete(p);else selection.add(p)}
  if(fromCanvas){$('#search').value='';$('#review').checked=false}
  render();
- if(p&&p.row?.isConnected){p.row.parentNode.open=true;p.row.scrollIntoView({block:'nearest'})}
+ if(p&&p.row?.isConnected){
+  for(let el=p.row.parentElement;el&&el.id!=='list';el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+  p.row.scrollIntoView({block:'nearest'})
+ }
  $('aside').classList.remove('open')
 }
 function sources(p){
@@ -1532,7 +1548,8 @@ function beamDetails(p,info){
 }
 function render(){
  syncViews();
- let list=$('#list'),q=$('#search').value.trim().toUpperCase(),opened=[...list.children].filter(d=>d.open).map(d=>d.dataset.key);
+ let list=$('#list'),q=$('#search').value.trim().toUpperCase(),opened=new Set([...list.querySelectorAll('details[open]')].map(d=>d.dataset.key));
+ const firstRender=!list.dataset.ready;list.dataset.ready='1';
  const scroll=list.scrollTop;
  const clean=s=>s.toUpperCase().replace(/BR0?([123])/g,'BR$1').replace(/[ ·-]/g,'');
  q=clean(q);list.replaceChildren();
@@ -1558,24 +1575,88 @@ function render(){
  const box=$(selector);box.checked=count(arr)===arr.filter(allowed).length;box.indeterminate=!!count(arr)&&!box.checked;
  box.onchange=()=>{remember();arr.forEach(p=>p.on=box.checked);render();fit()}
  }
- // When inspecting one floor, keep its members above the hidden storeys.
- const rank=p=>ordered.indexOf(p)+(shownLayers.size===1&&!shownLayers.has(p.layer)?ordered.length:0);
+ const filtered=!!q||$('#review').checked;
  const exact=q&&panels.find(p=>allowed(p)&&clean(p.id)===q);
- const groupRank=arr=>exact&&arr.includes(exact)?-1:rank(arr[0]);
- for(let [key,arr] of Object.entries(groups).sort((a,b)=>groupRank(a[1])-groupRank(b[1]))){
- const completeGroup=arr;
-  let shown=arr.filter(allowed).filter(p=>(!$('#review').checked||p.conflict)&&[p.id,p.name,p.g,p.mark||'',p.kind==='Runner'?'Runner Beam':'',p.alias||'',p.id==='090'?'090A/090B':''].some(s=>clean(s).includes(q)));arr=shown;if(!shown.length)continue;
- let title=arr[0].layer?key.replace('Closure','ปิดช่อง').replace('Runner','Runner Beam'):key==='Corners'?'มุม A/B':key.startsWith('BR')?key+' · Barrette':'Grid '+key;
- let d=document.createElement('details');d.dataset.key=key;if(arr[0].kind)d.dataset.family=arr[0].kind;d.open=!!q||$('#review').checked||opened.includes(key);
- d.innerHTML='<summary>'+title+'　<small>'+arr.filter(p=>p.on).length+' / '+arr.length+'</small></summary><label><input type="checkbox">'+(q||$('#review').checked?'เฉพาะผลค้นหา':'ทั้งกลุ่ม')+'</label>';
- let box=d.querySelector('input');box.checked=arr.every(p=>p.on);box.indeterminate=!box.checked&&arr.some(p=>p.on);
- box.onchange=()=>{remember();(q||$('#review').checked?shown:completeGroup).forEach(p=>p.on=box.checked);render();fit()};
- if(exact&&shown.includes(exact))shown.unshift(...shown.splice(shown.indexOf(exact),1));
- for(let p of shown){
- let r=p.row=document.createElement('div');r.className='row'+(selection.has(p)?' sel':'');
- r.innerHTML='<input aria-label="'+p.id+'" type="checkbox"><button class="'+(p.conflict?'flag':p.closure?'closure':p.stage==='T'?'temporary':'')+'">'+(p.conflict?'⚠ ':'')+p.name+(p.alias?' (A+B)':'')+'</button>';let c=r.firstChild;c.checked=p.on;c.onchange=()=>{remember();p.on=c.checked;render()};if(p.kind)r.lastChild.title=p.nominal+' มม. · '+p.zone;r.lastChild.onclick=e=>choose(p,e.ctrlKey||e.metaKey);d.append(r)
- }list.append(d)
+ const matches=p=>(!$('#review').checked||p.conflict)&&[p.id,p.name,p.g,p.layer?'Skeleton':p.type?'Barrette':'D-Wall',p.mark||'',p.kind==='Runner'?'Runner Beam':'',p.closure?'ปิดช่อง':'',p.alias||'',p.g==='Corners'?'มุม A/B':'',p.id==='090'?'090A/090B':''].some(s=>clean(s).includes(q));
+ const subOrder=['Waler','Strut','Runner','Slab','Column','Haunch','Pit','Pit wall','Precast','Infill','Closure','Temporary'];
+ const subRank=s=>{const i=subOrder.indexOf(s);return i<0?99:i};
+ const subTitle=s=>s==='Runner'?'Runner Beam':s==='Closure'?'ปิดช่อง':s;
+ function makeNode(key,title,shown,full,cls,style='',family='',defaultOpen=false){
+  const d=document.createElement('details');d.className=cls;d.dataset.key=key;
+  if(style)d.style.cssText=style;if(family)d.dataset.family=family;
+  d.open=filtered||(firstRender?defaultOpen:opened.has(key));
+  const sum=document.createElement('summary');
+  const box=document.createElement('input');box.type='checkbox';box.setAttribute('aria-label',title);
+  box.checked=shown.every(p=>p.on);box.indeterminate=!box.checked&&shown.some(p=>p.on);
+  box.onclick=e=>e.stopPropagation();
+  box.onchange=()=>{remember();(filtered?shown:full).forEach(p=>p.on=box.checked);render();fit()};
+  const label=document.createElement('span');label.textContent=title;
+  const num=document.createElement('small');num.textContent=shown.filter(p=>p.on).length+'/'+shown.length;
+  sum.append(box,label,num);d.append(sum);
+  const body=document.createElement('div');body.className='tree-body';d.append(body);
+  return {d,body}
  }
+ function addRows(parent,items){
+  const rows=items.slice();
+  if(exact&&rows.includes(exact))rows.unshift(...rows.splice(rows.indexOf(exact),1));
+  for(const p of rows){
+   let r=p.row=document.createElement('div');r.className='row'+(selection.has(p)?' sel':'');
+   r.innerHTML='<input aria-label="'+p.id+'" type="checkbox"><button class="'+(p.conflict?'flag':p.closure?'closure':p.stage==='T'?'temporary':'')+'">'+(p.conflict?'⚠ ':'')+p.name+(p.alias?' (A+B)':'')+'</button>';
+   let c=r.firstChild;c.checked=p.on;c.onchange=()=>{remember();p.on=c.checked;render()};
+   if(p.kind)r.lastChild.title=p.nominal+' มม. · '+p.zone;
+   r.lastChild.onclick=e=>choose(p,e.ctrlKey||e.metaKey);parent.append(r)
+  }
+ }
+ const sections=[];
+ for(const f of floors){
+  const full=f.items.filter(allowed),shown=full.filter(matches);
+  if(!shown.length)continue;
+  const subs=[];
+  for(const [key,arr] of Object.entries(groups)){
+   if(arr[0]?.layer!==f.name)continue;
+   const subFull=arr.filter(allowed),subShown=subFull.filter(matches);
+   if(!subShown.length)continue;
+   const subName=key.split(' · ').slice(1).join(' · ')||key;
+   subs.push({key,subName,subFull,subShown,family:subShown[0].kind||''})
+  }
+  subs.sort((a,b)=>(exact&&a.subShown.includes(exact)?-1:exact&&b.subShown.includes(exact)?1:subRank(a.subName)-subRank(b.subName)));
+  const rank=exact&&shown.includes(exact)?-2:shownLayers.size===1&&shownLayers.has(f.name)?-1:f.index;
+  sections.push({rank,build(){
+   const floorNode=makeNode('floor:'+f.name,f.name+' +'+f.sfl.toFixed(3),shown,full,'tree-floor','--ink:'+f.ink+';--wash:'+f.wash);
+   const catNode=makeNode('cat:'+f.name+':Skeleton','Skeleton',shown,full,'tree-cat','','',true);
+   for(const s of subs){
+    const subNode=makeNode('sub:'+s.key,subTitle(s.subName),s.subShown,s.subFull,'tree-sub','',s.family);
+    addRows(subNode.body,s.subShown);catNode.body.append(subNode.d)
+   }
+   floorNode.body.append(catNode.d);return floorNode.d
+  }})
+ }
+ for(const [catKey,catTitle,src,style,orderIdx] of [
+  ['barrette','Barrette',bars,'--ink:#126b71;--wash:#e6f4f4',10],
+  ['dwall','D-Wall',walls,'--ink:#385468;--wash:#edf2f5',11]
+ ]){
+  const full=src.filter(allowed),shown=full.filter(matches);
+  if(!shown.length)continue;
+  const subs=[];
+  for(const [key,arr] of Object.entries(groups)){
+   if(catKey==='barrette'?!arr[0]?.type:(arr[0]?.layer||arr[0]?.type))continue;
+   const subFull=arr.filter(allowed),subShown=subFull.filter(matches);
+   if(!subShown.length)continue;
+   const title=catKey==='barrette'?key+' · Barrette':key==='Corners'?'มุม A/B':'Grid '+key;
+   subs.push({key,title,subFull,subShown})
+  }
+  if(exact)subs.sort((a,b)=>(a.subShown.includes(exact)?-1:b.subShown.includes(exact)?1:0));
+  const rank=exact&&shown.includes(exact)?-2:orderIdx;
+  sections.push({rank,build(){
+   const rootNode=makeNode('root:'+catKey,catTitle,shown,full,'tree-floor',style);
+   for(const s of subs){
+    const subNode=makeNode('sub:'+s.key,s.title,s.subShown,s.subFull,'tree-sub');
+    addRows(subNode.body,s.subShown);rootNode.body.append(subNode.d)
+   }
+   return rootNode.d
+  }})
+ }
+ for(const sec of sections.sort((a,b)=>a.rank-b.rank))list.append(sec.build());
  if(!list.children.length)list.textContent='ไม่พบชิ้นงานในช่วงนี้';
  list.scrollTop=scroll;
  let p=[...selection].at(-1),info=$('#info');info.replaceChildren();info.className='';
